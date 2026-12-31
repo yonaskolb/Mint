@@ -45,7 +45,17 @@ struct Cache: Hashable {
                     }
                     .sorted { $0.version < $1.version }
 
-                let gitRepos = metadata.packages.filter { $0.value == originPath.lastComponent }.map { $0.key }
+                let exactMatches = metadata.packages.filter { $0.value == originPath.lastComponent }.map { $0.key }
+                let rawGitRepos = exactMatches.isEmpty
+                    ? metadata.packages.filter {
+                        PackageReference.isGitHubURL($0.key)
+                            && $0.value.lowercased() == originPath.lastComponent.lowercased()
+                    }.map { $0.key }
+                    : exactMatches
+                let gitRepos = Dictionary(grouping: rawGitRepos) { PackageReference.normalizedGitKey($0) }
+                    .values
+                    .compactMap { $0.sorted().first }
+                    .sorted()
                 let gitRepo: String
                 switch gitRepos.count {
                 case 0:

@@ -68,20 +68,93 @@ public class Mint {
         return try JSONDecoder().decode(Metadata.self, from: data)
     }
 
+    private func existingPackageDirectoryNames() -> Set<String> {
+        guard packagesPath.exists, let children = try? packagesPath.children() else {
+            return []
+        }
+        return Set(children.filter(\.isDirectory).map(\.lastComponent))
+    }
+
+    private func deduplicateGitRepos(_ entries: [(git: String, dir: String)], existingDirs: Set<String>) -> [String] {
+        let grouped = Dictionary(grouping: entries) { PackageReference.normalizedGitKey($0.git) }
+        return grouped.values.compactMap { group in
+            group.sorted { lhs, rhs in
+                let lhsExists = existingDirs.contains(lhs.dir)
+                let rhsExists = existingDirs.contains(rhs.dir)
+                if lhsExists != rhsExists {
+                    return lhsExists
+                }
+                return lhs.git < rhs.git
+            }.first?.git
+        }.sorted()
+    }
+
+    private func existingPackageDirName(for gitPath: String) -> String? {
+        guard PackageReference.isGitHubURL(gitPath),
+            let metadata = try? readMetadata() else {
+            return nil
+        }
+        let matches = metadata.packages
+            .filter { PackageReference.gitURLsMatch($0.key, gitPath) }
+            .map { (git: $0.key, dir: $0.value) }
+        guard !matches.isEmpty else {
+            return nil
+        }
+        let existingDirs = existingPackageDirectoryNames()
+        return matches.sorted { lhs, rhs in
+            let lhsExists = existingDirs.contains(lhs.dir)
+            let rhsExists = existingDirs.contains(rhs.dir)
+            if lhsExists != rhsExists {
+                return lhsExists
+            }
+            return lhs.git < rhs.git
+        }.first?.dir
+    }
+
+    func makePackagePath(for package: PackageReference, executable: String? = nil) -> PackagePath {
+        PackagePath(
+            path: packagesPath,
+            package: package,
+            executable: executable,
+            repoPathOverride: existingPackageDirName(for: package.gitPath)
+        )
+    }
+
     func addPackage(git: String, path: Path) throws {
         var metadata = try readMetadata()
-        metadata.packages[git] = path.lastComponent
+        let existingDirs = existingPackageDirectoryNames()
+        var dirName = path.lastComponent
+
+        let matchingEntries = metadata.packages.filter { PackageReference.gitURLsMatch($0.key, git) }
+        if !existingDirs.contains(dirName),
+            let matchingOnDiskDir = matchingEntries.values
+                .filter({ existingDirs.contains($0) && $0.lowercased() == dirName.lowercased() })
+                .sorted()
+                .first {
+            dirName = matchingOnDiskDir
+        }
+
+        for (existingGit, existingDir) in matchingEntries {
+            let isSeparateExistingDir = existingDir != dirName
+                && existingDirs.contains(existingDir)
+                && existingDirs.contains(dirName)
+            if !isSeparateExistingDir {
+                metadata.packages[existingGit] = nil
+            }
+        }
+
+        metadata.packages[git] = dirName
         try writeMetadata(metadata)
     }
 
     func getGitRepos(name: String) throws -> [String] {
         let metadata = try readMetadata()
 
-        let gitRepos = metadata.packages
+        let matchingEntries = metadata.packages
             .filter { $0.key.lowercased().contains(name.lowercased()) }
-            .map { $0.key }
+            .map { (git: $0.key, dir: $0.value) }
 
-        return gitRepos
+        return deduplicateGitRepos(matchingEntries, existingDirs: existingPackageDirectoryNames())
     }
 
     func getLinkedExecutables() -> [Path] {
@@ -180,7 +253,7 @@ public class Mint {
                 let cache = try Cache(path: packagesPath, metadata: metadata, linkedExecutables: linkedExecutables)
                 
                 guard let installedVersions = cache.packages
-                        .first(where: { $0.gitRepo == package.repo })?
+                        .first(where: { PackageReference.gitURLsMatch($0.gitRepo, package.gitPath) })?
                         .versionDirs.map({ $0.version }),
                     let fallbackVersion = installedVersions.last else {
                     throw MintError.repoNotFound(package.gitPath)
@@ -228,7 +301,7 @@ public class Mint {
     }
 
     func getPackagePath(for package: PackageReference, with arguments: inout [String], executable: String?) throws -> PackagePath {
-        var packagePath = PackagePath(path: packagesPath, package: package)
+        var packagePath = makePackagePath(for: package)
 
         if let executable = executable {
             packagePath.executable = executable
@@ -272,7 +345,7 @@ public class Mint {
 
         try resolvePackage(package)
 
-        let packagePath = PackagePath(path: packagesPath, package: package, executable: executable)
+        let packagePath = makePackagePath(for: package, executable: executable)
 
         let isInstalled = packagePath.installPath.exists
 
@@ -466,7 +539,7 @@ public class Mint {
 
     func linkPackage(_ package: PackageReference, executable: String, overwrite: Bool?) throws {
 
-        let packagePath = PackagePath(path: packagesPath, package: package, executable: executable)
+        let packagePath = makePackagePath(for: package, executable: executable)
         let installPath = linkPath + packagePath.executable!
 
         let installStatus = try InstallStatus(path: installPath, mintPackagesPath: packagesPath)
@@ -501,7 +574,7 @@ public class Mint {
     }
 
     func linkResources(_ package: PackageReference) throws {
-        let packagePath = PackagePath(path: packagesPath, package: package)
+        let packagePath = makePackagePath(for: package)
         let resources = try getResources(from: packagePath.installPath)
 
         for resource in resources {
@@ -616,7 +689,12 @@ public class Mint {
         output("\(package.name) was uninstalled")
 
         // remove metadata
-        metadata.packages[package.gitRepo] = nil
+        let remainingDirs = existingPackageDirectoryNames()
+        for (gitRepo, dirName) in metadata.packages where PackageReference.gitURLsMatch(gitRepo, package.gitRepo) {
+            if gitRepo == package.gitRepo || !remainingDirs.contains(dirName) {
+                metadata.packages[gitRepo] = nil
+            }
+        }
         try writeMetadata(metadata)
 
         // remove link
