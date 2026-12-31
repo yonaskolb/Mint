@@ -7,14 +7,16 @@ struct PackagePath {
     var path: Path
     var package: PackageReference
     var executable: String?
+    var repoPathOverride: String?
 
-    init(path: Path, package: PackageReference, executable: String? = nil) {
+    init(path: Path, package: PackageReference, executable: String? = nil, repoPathOverride: String? = nil) {
         self.path = path
         self.package = package
         self.executable = executable
+        self.repoPathOverride = repoPathOverride
     }
 
-    var packagePath: Path { path + package.repoPath }
+    var packagePath: Path { path + (repoPathOverride ?? package.repoPath) }
     var installPath: Path { packagePath + "build" + package.version }
     var executablePath: Path { installPath + (executable ?? package.name) }
 

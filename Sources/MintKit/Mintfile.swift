@@ -36,12 +36,12 @@ public struct Mintfile {
             .map { PackageReference(package: String($0)) }
 
         // Print warning for multiple definitions
-        let duplicates = Dictionary(grouping: packages, by: { $0.repo })
+        let duplicates = Dictionary(grouping: packages, by: { PackageReference.normalizedGitKey($0.gitPath) })
             .filter { $0.value.count > 1 }
-            .mapValues { $0.map { $0.version } }
+            .mapValues { (repo: $0[0].repo, versions: $0.map { $0.version }) }
 
-        duplicates.forEach { repo, versions in
-            print("🌱  MINTFILE: repository \"\(repo)\" defined multiple times with versions \(versions.joined(separator: ", ")).")
+        duplicates.values.forEach { entry in
+            print("🌱  MINTFILE: repository \"\(entry.repo)\" defined multiple times with versions \(entry.versions.joined(separator: ", ")).")
         }
     }
 }

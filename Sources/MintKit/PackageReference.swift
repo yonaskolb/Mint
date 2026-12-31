@@ -51,7 +51,7 @@ public class PackageReference {
         } else {
             if repo.contains("@") {
                 return repo
-            } else if repo.contains("github.com") {
+            } else if repo.components(separatedBy: "/").first?.lowercased() == "github.com" {
                 return "https://\(repo).git"
             } else if repo.components(separatedBy: "/").first!.contains(".") {
                 return "https://\(repo)"
@@ -59,6 +59,26 @@ public class PackageReference {
                 return "https://github.com/\(repo).git"
             }
         }
+    }
+
+    static func isGitHubURL(_ gitURL: String) -> Bool {
+        if gitURL.contains("://"), let host = URL(string: gitURL)?.host {
+            return host.lowercased() == "github.com"
+        }
+        if let colonIndex = gitURL.firstIndex(of: ":"), !gitURL.contains("://") {
+            let hostPart = gitURL[..<colonIndex]
+            let host = hostPart.split(separator: "@", maxSplits: 1).last.map(String.init) ?? String(hostPart)
+            return host.lowercased() == "github.com"
+        }
+        return false
+    }
+
+    static func normalizedGitKey(_ gitURL: String) -> String {
+        isGitHubURL(gitURL) ? gitURL.lowercased() : gitURL
+    }
+
+    static func gitURLsMatch(_ lhs: String, _ rhs: String) -> Bool {
+        normalizedGitKey(lhs) == normalizedGitKey(rhs)
     }
 
     public var versionCouldBeSHA: Bool {
