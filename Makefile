@@ -4,7 +4,12 @@ VERSION = 0.18.0
 
 PREFIX = /usr/local
 INSTALL_PATH = $(PREFIX)/bin/$(EXECUTABLE_NAME)
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
 SWIFT_BUILD_FLAGS = --disable-sandbox -c release --arch arm64 --arch x86_64
+else
+SWIFT_BUILD_FLAGS = --disable-sandbox -c release
+endif
 EXECUTABLE_PATH = $(shell swift build $(SWIFT_BUILD_FLAGS) --show-bin-path)/$(EXECUTABLE_NAME)
 CURRENT_PATH = $(PWD)
 RELEASE_TAR = $(REPO)/archive/$(VERSION).tar.gz
