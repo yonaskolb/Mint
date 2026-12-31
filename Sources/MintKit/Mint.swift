@@ -167,12 +167,7 @@ public class Mint {
                     package.version = "master"
                 } else {
                     let tags = tagReferences.split(separator: "\n").map { String($0.split(separator: "\t").last!.split(separator: "/").last!) }
-                    let versions = convertTagsToVersionMap(tags)
-                    if let latestVersion = versions.keys.sorted().last, let tag = versions[latestVersion] {
-                        package.version = tag
-                    } else {
-                        package.version = "master"
-                    }
+                    package.version = latestVersionTag(from: tags) ?? "master"
                 }
             } catch {
                 let metadata = try readMetadata()
@@ -180,14 +175,12 @@ public class Mint {
                 let cache = try Cache(path: packagesPath, metadata: metadata, linkedExecutables: linkedExecutables)
                 
                 guard let installedVersions = cache.packages
-                        .first(where: { $0.gitRepo == package.repo })?
+                        .first(where: { $0.gitRepo == package.repo || $0.gitRepo == package.gitPath })?
                         .versionDirs.map({ $0.version }),
                     let fallbackVersion = installedVersions.last else {
                     throw MintError.repoNotFound(package.gitPath)
                 }
-                package.version = installedVersions
-                    .compactMap(Version.init)
-                    .max()?.description ?? fallbackVersion
+                package.version = latestVersionTag(from: installedVersions) ?? fallbackVersion
                 errorOutput( "Failed to find latest version online. Falling back to local version \(package.version)")
             }
             return true
@@ -563,14 +556,12 @@ public class Mint {
         for package in mintFile.packages {
             
             let tagOutput = try Task.capture(bash: "git ls-remote --tags --refs \(package.gitPath)")
-            let versions = tagOutput.stdout
+            let tags = tagOutput.stdout
                 .split(separator: "\n")
                 .map { String($0.split(separator: "\t").last!.split(separator: "/").last!) }
-                .compactMap { Version($0) }
-                .sorted()
             
-            if let latestVersion = versions.last,
-               let packageVersion = Version(package.version) {
+            if let latestVersion = latestVersion(from: tags)?.version,
+               let packageVersion = parseVersion(package.version) {
                 
                 if packageVersion < latestVersion {
                     hasUpdates = true
