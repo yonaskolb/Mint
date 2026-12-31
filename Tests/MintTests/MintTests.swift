@@ -28,6 +28,7 @@ class MintTests: XCTestCase {
         try? mint.path.delete()
         try? mint.linkPath.delete()
         mint.mintFilePath = "Mintfile"
+        mint.isMintFileExplicit = false
     }
 
     func checkInstalledVersion(package: PackageReference, executable: String, file: StaticString = #file, line: UInt = #line) throws {

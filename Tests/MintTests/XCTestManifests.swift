@@ -12,8 +12,11 @@ extension MintTests {
 
 extension MintfileTests {
     static let __allTests = [
+        ("testCLIExplicitMintfileBehavior", testCLIExplicitMintfileBehavior),
+        ("testExplicitMissingMintfileFailsInMintKit", testExplicitMissingMintfileFailsInMintKit),
         ("testMintfileFromFile", testMintfileFromFile),
         ("testMintfileFromString", testMintfileFromString),
+        ("testMintfileMissingAndDirectory", testMintfileMissingAndDirectory),
     ]
 }
 

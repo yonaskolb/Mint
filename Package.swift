@@ -18,6 +18,6 @@ let package = Package(
         .executableTarget(name: "Mint", dependencies: ["MintCLI"]),
         .target(name: "MintCLI", dependencies: ["Rainbow", "SwiftCLI", "MintKit"]),
         .target(name: "MintKit", dependencies: ["Rainbow", "PathKit", "Version", "SwiftCLI"]),
-        .testTarget(name: "MintTests", dependencies: ["MintKit"]),
+        .testTarget(name: "MintTests", dependencies: ["MintKit", "MintCLI"]),
     ]
 )
