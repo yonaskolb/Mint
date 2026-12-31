@@ -10,7 +10,7 @@ public struct Mintfile {
     }
 
     public init(path: Path) throws {
-        guard path.exists else {
+        guard path.isFile else {
             throw MintError.mintfileNotFound(path.string)
         }
         let contents: String = try path.read()

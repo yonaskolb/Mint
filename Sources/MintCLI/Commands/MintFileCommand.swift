@@ -21,6 +21,7 @@ class MintfileCommand: MintCommand {
         mint.verbose = verbose
         if let mintFile = mintFile {
             mint.mintFilePath = Path(mintFile)
+            mint.isMintFileExplicit = true
         }
     }
 }

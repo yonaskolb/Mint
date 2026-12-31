@@ -23,6 +23,7 @@ public class Mint {
 
     public var verbose = false
     public var runAsNewProcess = true
+    public var isMintFileExplicit = false
 
     public init(
         path: Path,
@@ -121,9 +122,16 @@ public class Mint {
     func resolvePackage(_ package: PackageReference) throws -> Bool {
 
         // resolve repo and version from MintFile
-        if mintFilePath.exists,
-            let mintfile = try? Mintfile(path: mintFilePath),
-            let mintFilePackage = mintfile.package(for: package.repo) {
+        let mintfile: Mintfile?
+        if isMintFileExplicit {
+            mintfile = try Mintfile(path: mintFilePath)
+        } else if mintFilePath.isFile {
+            mintfile = try? Mintfile(path: mintFilePath)
+        } else {
+            mintfile = nil
+        }
+
+        if let mintFilePackage = mintfile?.package(for: package.repo) {
             // set repo to repo from mintfile
             package.repo = mintFilePackage.repo
 
